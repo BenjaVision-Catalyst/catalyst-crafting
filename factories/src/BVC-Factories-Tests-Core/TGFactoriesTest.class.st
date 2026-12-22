@@ -47,6 +47,17 @@ TGFactoriesTest >> finisher [
 	^ TGFactoriesCatalog device: 'Finisher' in: (service instVarNamed: 'readStore')
 ]
 
+{ #category : 'tests' }
+TGFactoriesTest >> testEachProcessorNeedsHandlingAndServices [
+	| assembly |
+	assembly := CCraftingAssembly
+		parts: #((first (processor power control) (0 0 0)) (table (handling) (1 0 0))
+			(second (processor) (3 0 0)))
+		cables: #((power first second) (control first second))
+		requiresPower: true.
+	self assert: assembly issues equals: #((missingConnection handling second))
+]
+
 { #category : 'manufacturing' }
 TGFactoriesTest >> testFinisherBulk [
 	self checkFinisherBatch: 10 usage: #(2100 865 193)
@@ -152,6 +163,29 @@ TGFactoriesTest >> testFinisherTwoPasses [
 ]
 
 { #category : 'tests' }
+TGFactoriesTest >> testHandlingRequiresProcessorFace [
+	| layout |
+	layout := [:cell :links | CCraftingAssembly
+		parts: {#(bed (processor) (0 0 0)). #(panel (power control) (1 0 0)). {#table. #(handling). cell}}
+		cables: links requiresPower: true].
+	self assert: (layout value: #(0 0 1) value: #()) isOperational.
+	#((1 1 0) (1 1 1) (2 0 0) (0 0 0)) do: [:cell |
+		self deny: (layout value: cell value: #()) isOperational].
+	self deny: (layout value: #(2 0 0) value: #((handling table bed))) isOperational.
+	self deny: (layout value: #(0 0 1) value: #((handling table bed))) isOperational
+]
+
+{ #category : 'tests' }
+TGFactoriesTest >> testIntegratedAndPreassembledMachines [
+	self assert: TGFactoriesCatalog workbenchAssembly isOperational.
+	self assert: (TGFactoriesCatalog assemblyFor: 'Finisher') isOperational.
+	self assert: (TGFactoriesTestCatalog assemblyFor: 'TrialMill') isOperational.
+	self assert: (TGFactoriesCatalog assemblyFor: 'Missing') isNil.
+	self deny: (CCraftingAssembly parts: #((bench (processor handling control) (0 0 0)))
+		cables: #() requiresPower: true) isOperational
+]
+
+{ #category : 'tests' }
 TGFactoriesTest >> testMachineRegistration [
 	| catalog store trial original |
 	catalog := TGFactoriesTestCatalog.
@@ -200,6 +234,45 @@ TGFactoriesTest >> testManufacturingInputRatios [
 		equals: #(('Mix' 40 50) ('Binder' 1 1)).
 	(level at: 'inputs') second at: 'id' put: 'Mix'.
 	self should: [TGFactoriesCatalog validateRecipe: recipe] raise: AssertionFailure
+]
+
+{ #category : 'tests' }
+TGFactoriesTest >> testMissingAssemblyHoldsOrdersWithoutDebiting [
+	| store bin unavailable start stock |
+	service starterBuildingStockForVerifiedUser: 'host'.
+	store := service instVarNamed: 'readStore'.
+	bin := #('host' 'world' 'mill').
+	unavailable := CCraftingMachine new on: store catalog: CCraftingCatalog
+		definition: (TGFactoriesCatalog machineNamed: 'Finisher').
+	start := [:device | device cycleAt: bin request: #('activate' 'mill' 'RefineGranite.v2' 0 1 false)
+		player: 'host' time: 1000].
+	stock := [(store allRowsForOwner: 'host') detect: [:row | row itemIdentifier = 'architect-starter-granite']].
+	self assert: (start value: unavailable) isNil.
+	self assert: stock value count equals: 100.
+	2 timesRepeat: [self assert: (start value: self finisher) notNil].
+	self assert: (unavailable cycleAt: bin time: 1012) second equals: 'ready'.
+	self assert: (unavailable cycleAt: bin request: {'intent'. 'mill'. (store chestRowsAt: bin) first itemIdentifier. 1. 1. false}
+		player: 'host' time: 1012) isEmpty.
+	self assert: (unavailable cycleDetailsAt: bin) second size equals: 1.
+	self assert: (self finisher cycleAt: bin time: 1020) second equals: 'running'.
+	self assert: stock value count equals: 98
+]
+
+{ #category : 'tests' }
+TGFactoriesTest >> testPowerAndControlTerminateAtProcessor [
+	| layout |
+	layout := [:drive :panel :links | CCraftingAssembly
+		parts: {#(bed (processor) (0 0 0)). #(table (handling) (1 0 0)).
+			{#drive. #(power). drive}. {#panel. #(control). panel}}
+		cables: links requiresPower: true].
+	self assert: (layout value: #(2 0 0) value: #(0 1 0) value: #((power drive bed))) isOperational.
+	self assert: (layout value: #(0 1 0) value: #(0 3 0) value: #((control panel bed))) isOperational.
+	self assert: (layout value: #(2 0 0) value: #(0 3 0) value: #((power drive bed) (control panel bed))) isOperational.
+	self assert: (layout value: #(2 0 0) value: #(0 1 0) value: #()) issues
+		equals: #((missingConnection power bed)).
+	#(((power drive table)) ((power drive panel)) ((power panel bed)) ((control drive bed)) ((power unknown bed))) do: [:links |
+		self deny: (layout value: #(2 0 0) value: #(0 1 0) value: links) isOperational].
+	self deny: (layout value: #(0 1 0) value: #(0 3 0) value: #()) isOperational
 ]
 
 { #category : 'manufacturing' }

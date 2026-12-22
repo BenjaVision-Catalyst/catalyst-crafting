@@ -5,6 +5,18 @@ Class {
 	#package : 'BVC-Factories-Tests-Core'
 }
 
+{ #category : 'assembly' }
+TGFactoriesTestCatalog class >> assemblyFor: machineId [
+	machineId = 'TrialMill' ifFalse: [ ^ TGFactoriesCatalog assemblyFor: machineId ].
+	^ CCraftingAssembly
+		parts: #((mill (processor) (0 0 0))
+			(table (handling) (1 0 0))
+			(drive (power) (-3 0 0))
+			(panel (control) (0 4 0)))
+		cables: #((power drive mill) (control panel mill))
+		requiresPower: true
+]
+
 { #category : 'fixtures' }
 TGFactoriesTestCatalog class >> duringIsolatedPlaytest: aBlock [
 	"Only within the native lease with no other Inventory worker running."

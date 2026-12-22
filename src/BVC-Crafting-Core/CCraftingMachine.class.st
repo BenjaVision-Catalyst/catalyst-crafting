@@ -16,6 +16,7 @@ CCraftingMachine >> advanceCycleAt: key time: now [
 	| queue feed |
 	queue := store chestRowsAt: (key copyWith: #orders).
 	queue notEmpty ifTrue: [
+		self isOperational ifFalse: [ ^ self ].
 		^ store saveAfter: [
 			store deviceState at: (key copyWith: #orders) put: queue allButFirst.
 			self startCycle: queue first at: key time: now ] ].
@@ -29,6 +30,11 @@ CCraftingMachine >> advanceCycleAt: key time: now [
 { #category : 'accessing' }
 CCraftingMachine >> applyAt: key request: request player: player time: now [
 	^ self cycleReplyFor: (self cycleAt: key request: request player: player time: now) at: key
+]
+
+{ #category : 'assembly' }
+CCraftingMachine >> assembly [
+	^ catalog assemblyFor: (machine at: 'id')
 ]
 
 { #category : 'manufacturing' }
@@ -69,6 +75,7 @@ CCraftingMachine >> creditRecipe: version outputs: quantity to: player [
 { #category : 'manufacturing' }
 CCraftingMachine >> cycleAt: key request: request player: player time: now [
 	| state item recipe amount level |
+	(request first = 'activate' and: [self isOperational not]) ifTrue: [ ^ nil ].
 	state := self cycleAt: key time: now.
 	amount := request fifth.
 	amount isInteger ifFalse: [ ^ nil ].
@@ -218,6 +225,11 @@ CCraftingMachine >> cycleSummaryFor: state [
 	item := state first.
 	^ {(STONJSON toString: {{item itemIdentifier. item definitionIdentifier. item displayName. item count.
 		'Resources'. state second. state third. state fourth. state fifth. state sixth}}) utf8Encoded. 0}
+]
+
+{ #category : 'assembly' }
+CCraftingMachine >> isOperational [
+	^ self assembly ifNil: [false] ifNotNil: [:layout | layout isOperational]
 ]
 
 { #category : 'accessing' }

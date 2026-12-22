@@ -21,6 +21,12 @@ CCraftingCatalog class >> allocationFor: level storage: stock inventory: pack [
 	^ bill asArray
 ]
 
+{ #category : 'assembly' }
+CCraftingCatalog class >> assemblyFor: machineId [
+	"Unknown assembly plans cannot start work."
+	^ nil
+]
+
 { #category : 'definitions' }
 CCraftingCatalog class >> cycleTerms: level [
 	"Keep the original seven-field cycle snapshot readable across catalogue changes."

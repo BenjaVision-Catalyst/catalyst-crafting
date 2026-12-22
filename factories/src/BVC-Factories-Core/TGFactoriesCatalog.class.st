@@ -5,6 +5,24 @@ Class {
 	#package : 'BVC-Factories-Core'
 }
 
+{ #category : 'assembly' }
+TGFactoriesCatalog class >> assemblyFor: machineId [
+	machineId = 'Finisher' ifTrue: [ ^ self finisherAssembly ].
+	^ super assemblyFor: machineId
+]
+
+{ #category : 'assembly' }
+TGFactoriesCatalog class >> finisherAssembly [
+	"Existing Finisher kits arrive fully assembled. Local cells describe mounts, not mesh dimensions."
+	^ CCraftingAssembly
+		parts: #((bed (processor) (0 0 0))
+			(table (handling) (1 0 0))
+			(drive (power) (-1 0 0))
+			(panel (control) (0 0 1)))
+		cables: #()
+		requiresPower: true
+]
+
 { #category : 'initialization' }
 TGFactoriesCatalog class >> initialize [
 	self install
@@ -33,4 +51,12 @@ TGFactoriesCatalog class >> refineGranite [
 			self level: 'Single' output: 1 seconds: 12 energy: 100 wear: 50 abrasive: 10 inputs: #(('GraniteBlock' 'Rough Granite Block' 1)).
 			self level: 'Bulk' output: 10 seconds: 120 energy: 950 wear: 480 abrasive: 96 inputs: #(('GraniteBlock' 'Rough Granite Block' 10)).
 			self level: 'Mass' output: 100 seconds: 1200 energy: 9000 wear: 4600 abrasive: 920 inputs: #(('GraniteBlock' 'Rough Granite Block' 100))}
+]
+
+{ #category : 'assembly' }
+TGFactoriesCatalog class >> workbenchAssembly [
+	^ CCraftingAssembly
+		parts: #((bench (processor handling control) (0 0 0)))
+		cables: #()
+		requiresPower: false
 ]
