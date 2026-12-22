@@ -151,6 +151,21 @@ TGFactoriesTest >> testFinisherTwoPasses [
 	self assert: (action valueWithArguments: {'host'. 'intent'. id. 1. true}) equals: 409
 ]
 
+{ #category : 'tests' }
+TGFactoriesTest >> testMachineRegistration [
+	| catalog store trial original |
+	catalog := TGFactoriesTestCatalog.
+	store := service instVarNamed: 'readStore'.
+	trial := catalog device: 'TrialMill' in: store.
+	original := catalog device: 'Finisher' in: store.
+	self assert: (trial cycleQueueCapacityAt: #('host' 'world' 'a')) equals: 3.
+	self assert: (original cycleQueueCapacityAt: #('host' 'world' 'b')) equals: 8.
+	self assert: catalog recipes equals: TGFactoriesCatalog recipes.
+	self assert: (catalog device: 'Unknown' in: store) isNil.
+	self assert: (catalog device: 'trialmill' in: store) isNil.
+	self assert: (TGFactoriesCatalog machineNamed: 'TrialMill') isNil
+]
+
 { #category : 'manufacturing' }
 TGFactoriesTest >> testManufacturingDefinitions [
 	| machine recipe levels |
