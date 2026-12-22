@@ -20,14 +20,21 @@ CCraftingAssembly class >> parts: partRows cables: connections requiresPower: po
 CCraftingAssembly >> initializeParts: partRows cables: connections requiresPower: powered [
 	parts := OrderedDictionary new.
 	partRows do: [:row |
-		self assert: row size = 3.
+		self assert: (row size = 3 or: [row size = 4 and: [
+			(row second includes: #handling) and: [row fourth isInteger and: [row fourth > 0]]]]).
 		self assert: (parts includesKey: row first) not.
 		self assert: (row second notEmpty and: [row second allSatisfy: [:role |
 			#(processor handling control power) includes: role]]).
 		self assert: (row third size = 3 and: [row third allSatisfy: #isInteger]).
-		parts at: row first put: {row second copy. row third copy} ].
+		parts at: row first put: {row second copy. row third copy. row at: 4 ifAbsent: [1]} ].
 	cables := connections collect: #copy.
 	requiresPower := powered
+]
+
+{ #category : 'assembly' }
+CCraftingAssembly >> inputCapacity [
+	"Each handling part contributes input slots to the machine. Integrated parts default to one."
+	^ (self partsFor: #handling) inject: 0 into: [:total :id | total + (parts at: id) third]
 ]
 
 { #category : 'assembly' }

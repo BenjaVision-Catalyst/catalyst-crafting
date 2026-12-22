@@ -10,7 +10,7 @@ TGFactoriesTestCatalog class >> assemblyFor: machineId [
 	machineId = 'TrialMill' ifFalse: [ ^ TGFactoriesCatalog assemblyFor: machineId ].
 	^ CCraftingAssembly
 		parts: #((mill (processor) (0 0 0))
-			(table (handling) (1 0 0))
+			(table (handling) (1 0 0) 2)
 			(drive (power) (-3 0 0))
 			(panel (control) (0 4 0)))
 		cables: #((power drive mill) (control panel mill))

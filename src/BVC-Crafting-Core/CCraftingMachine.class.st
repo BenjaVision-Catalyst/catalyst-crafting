@@ -11,20 +11,28 @@ Class {
 }
 
 { #category : 'manufacturing' }
+CCraftingMachine >> acceptsInput: item [
+	^ (item isKindOf: CIInventoryBuildingStackSummary) and: [
+		(machine at: 'recipes') anySatisfy: [:recipe |
+			(recipe at: 'levels') anySatisfy: [:level |
+				(level at: 'inputs') anySatisfy: [:input | (input at: 'id') = item definitionIdentifier]]]]
+]
+
+{ #category : 'manufacturing' }
 CCraftingMachine >> advanceCycleAt: key time: now [
-	"An empty tray releases the next prepaid order. Recover between unload and promotion on first read."
-	| queue feed |
-	queue := store chestRowsAt: (key copyWith: #orders).
-	queue notEmpty ifTrue: [
-		self isOperational ifFalse: [ ^ self ].
-		^ store saveAfter: [
-			store deviceState at: (key copyWith: #orders) put: queue allButFirst.
-			self startCycle: queue first at: key time: now ] ].
-	feed := store chestRowsAt: (key copyWith: #feed).
-	feed notEmpty ifTrue: [
+	"Called without an active job. Migrate pre-compartment idle stock once. A started job exclusively reserves the output tray."
+	| queue feed legacy |
+	legacy := store chestRowsAt: key.
+	legacy ifNotEmpty: [
+		feed := key copyWith: #feed.
 		store saveAfter: [
-			store deviceState removeKey: (key copyWith: #feed).
-			store deviceState at: key put: feed ] ]
+			store deviceState at: feed put: legacy , (store chestRowsAt: feed).
+			store deviceState removeKey: key ] ].
+	queue := store chestRowsAt: (key copyWith: #orders).
+	(queue notEmpty and: [self isOperational]) ifTrue: [
+		store saveAfter: [
+			store deviceState at: (key copyWith: #orders) put: queue allButFirst.
+			self startCycle: queue first at: key time: now ] ]
 ]
 
 { #category : 'accessing' }
@@ -74,36 +82,33 @@ CCraftingMachine >> creditRecipe: version outputs: quantity to: player [
 
 { #category : 'manufacturing' }
 CCraftingMachine >> cycleAt: key request: request player: player time: now [
-	| state item recipe amount level |
+	| state item amount feed output slots |
 	(request first = 'activate' and: [self isOperational not]) ifTrue: [ ^ nil ].
 	state := self cycleAt: key time: now.
 	amount := request fifth.
-	amount isInteger ifFalse: [ ^ nil ].
+	(amount isInteger and: [amount > 0]) ifFalse: [ ^ nil ].
 	request first = 'activate' ifTrue: [
 		((request third beginsWith: 'first:') or: [(catalog offer: request third on: machine) notNil]) ifTrue: [
 			^ self cycleOrderAt: key request: request player: player state: state time: now ].
 		(request sixth or: [state isEmpty or: [state second ~= 'loaded']]) ifTrue: [ ^ nil ].
 		item := state first.
 		(item itemIdentifier = request third and: [item count = request fourth and: [amount = item count]]) ifFalse: [ ^ nil ].
-		recipe := self cycleRecipeFor: item definitionIdentifier.
-		level := state fifth.
-		store saveAfter: [
-			store deviceState at: (key copyWith: #finisher) put:
-				{item itemIdentifier. now + level fourth. recipe first. recipe second. recipe third. level. player} ].
-		^ self cycleAt: key time: now ].
+		^ self cycleOrderAt: key request: {'activate'. request second. state third. amount. state fifth second. false}
+			player: player state: state time: now ].
 	request first = 'intent' ifFalse: [ ^ nil ].
-	request sixth
-		ifTrue: [
-			state isEmpty ifFalse: [ ^ nil ].
-			item := (store allRowsForOwner: player) detect: [:row | row itemIdentifier = request third] ifNone: [ ^ nil ].
-			((item isKindOf: CIInventoryBuildingStackSummary) and: [amount <= item stackLimit]) ifFalse: [ ^ nil ].
-			recipe := self cycleRecipeFor: item definitionIdentifier.
-			level := self resourceLevelFor: recipe input: amount.
-			level ifNil: [ ^ nil ].
-			(CIInventoryBuildingStackSummary stack: 'capacity' definition: recipe second name: recipe third count: 1) stackLimit < level second ifTrue: [ ^ nil ] ]
-		ifFalse: [ (state isEmpty or: [state second = 'running' or: [amount ~= state first count]]) ifTrue: [ ^ nil ] ].
+	feed := key copyWith: #feed.
+	output := request sixth not and: [state notEmpty and: [
+		state second = 'ready' and: [state first itemIdentifier = request third]]].
+	output
+		ifTrue: [amount = state first count ifFalse: [ ^ nil ]. slots := 1]
+		ifFalse: [
+			slots := self assembly ifNil: [0] ifNotNil: [:layout | layout inputCapacity].
+			request sixth ifTrue: [
+				item := (store allRowsForOwner: player) detect: [:row | row itemIdentifier = request third] ifNone: [ ^ nil ].
+				(self acceptsInput: item) ifFalse: [ ^ nil ] ] ].
 	(store moveChestItem: request third expected: request fourth amount: amount depositing: request sixth
-		player: player key: key capacity: 1 whenEmpty: [store deviceState removeKey: (key copyWith: #finisher) ifAbsent: []]) ifNil: [ ^ nil ].
+		player: player key: (output ifTrue: [key] ifFalse: [feed]) capacity: slots
+		whenEmpty: [output ifTrue: [store deviceState removeKey: (key copyWith: #finisher)]]) ifNil: [ ^ nil ].
 	^ self cycleAt: key time: now
 ]
 
@@ -111,19 +116,19 @@ CCraftingMachine >> cycleAt: key request: request player: player time: now [
 CCraftingMachine >> cycleAt: key time: now [
 	"Settle product and usage together under the service lock. Pre-level jobs have no usage quote."
 	| bin jobKey job input recipe output level usageKey usage |
-	bin := store chestRowsAt: key.
-	bin isEmpty ifTrue: [
-		self advanceCycleAt: key time: now.
-		bin := store chestRowsAt: key.
-		bin isEmpty ifTrue: [ ^ #() ] ].
-	input := bin first.
 	jobKey := key copyWith: #finisher.
+	(store deviceState includesKey: jobKey) ifFalse: [
+		self advanceCycleAt: key time: now ].
 	job := store deviceState at: jobKey ifAbsent: [nil].
 	job ifNil: [
+		bin := store chestRowsAt: (key copyWith: #feed).
+		bin isEmpty ifTrue: [ ^ #() ].
+		input := bin first.
 		recipe := self cycleRecipeFor: input definitionIdentifier.
 		level := self resourceLevelFor: recipe input: input count.
 		level ifNil: [ ^ {input. 'stock'. (recipe ifNil: [''] ifNotNil: [recipe first]). 0. #('Stock' 0 0 0 0 0 0)} ].
 		^ {input. 'loaded'. recipe first. level fourth. level} ].
+	input := (store chestRowsAt: key) first.
 	job first = input itemIdentifier ifFalse: [self error: 'Cycle workpiece mismatch'].
 	level := job size >= 6 ifTrue: [job sixth] ifFalse: [#('Single' 1 1 12 0 0 0)].
 	job second > now ifTrue: [ ^ {input. 'running'. job third. job second - now. level} ].
@@ -145,7 +150,7 @@ CCraftingMachine >> cycleDetailsAt: key [
 	| feed queue |
 	feed := store chestRowsAt: (key copyWith: #feed).
 	queue := store chestRowsAt: (key copyWith: #orders).
-	^ {feed isEmpty ifTrue: [#()] ifFalse: [{feed first definitionIdentifier. feed first count}].
+	^ {feed collect: [:row | {row itemIdentifier. row definitionIdentifier. row displayName. row count. 'Input'}].
 		queue collect: [:order | {order first itemIdentifier. order second. order fifth copy}].
 		self cycleQueueCapacityAt: key}
 ]
@@ -168,7 +173,7 @@ CCraftingMachine >> cycleOrderAt: key request: request player: player state: sta
 	(CIInventoryBuildingStackSummary stack: 'capacity' definition: (recipe at: 'product') name: (recipe at: 'label') count: 1) stackLimit < terms second ifTrue: [ ^ nil ].
 	busy := state notEmpty and: [(#('stock' 'loaded') includes: state second) not].
 	queue size >= (self cycleQueueCapacityAt: key) ifTrue: [ ^ nil ].
-	feed := busy ifTrue: [store chestRowsAt: (key copyWith: #feed)] ifFalse: [store chestRowsAt: key].
+	feed := store chestRowsAt: (key copyWith: #feed).
 	pack := store allRowsForOwner: player.
 	bill := catalog allocationFor: level storage: (self buildingTotalsIn: feed) inventory: (self buildingTotalsIn: pack).
 	(bill isNil or: [(bill sum: #second) ~= request fourth]) ifTrue: [ ^ nil ].

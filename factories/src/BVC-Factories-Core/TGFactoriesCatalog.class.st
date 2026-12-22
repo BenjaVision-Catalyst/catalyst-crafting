@@ -16,7 +16,7 @@ TGFactoriesCatalog class >> finisherAssembly [
 	"Existing Finisher kits arrive fully assembled. Local cells describe mounts, not mesh dimensions."
 	^ CCraftingAssembly
 		parts: #((bed (processor) (0 0 0))
-			(table (handling) (1 0 0))
+			(table (handling) (1 0 0) 2)
 			(drive (power) (-1 0 0))
 			(panel (control) (0 0 1)))
 		cables: #()

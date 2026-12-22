@@ -16,7 +16,7 @@ TGFactoriesTest >> checkFinisherBatch: quantity usage: totals [
 		self finisher cycleAt: bin request: {verb. 'mill'. id. expected. amount. deposit} player: 'host' time: time ].
 	source := 'architect-starter-granite'.
 	count := 100.
-	self assert: (act valueWithArguments: {'intent'. source. count. 5. true}) isNil.
+	self assert: (act valueWithArguments: {'intent'. source. count. 101. true}) isNil.
 	#('RefinedGraniteBlock' 'PolishedGraniteBlock') do: [:product |
 		| loaded id running ready |
 		loaded := act valueWithArguments: {'intent'. source. count. quantity. true}.
@@ -176,6 +176,46 @@ TGFactoriesTest >> testHandlingRequiresProcessorFace [
 ]
 
 { #category : 'tests' }
+TGFactoriesTest >> testIndependentMaterialHandling [
+	| key now act feed product spare |
+	service starterBuildingStockForVerifiedUser: 'host'.
+	service starterBuildingStockForVerifiedUser: 'guest'.
+	key := #('host' 'world' 'mill').
+	now := 1000.
+	act := [:actor :request | self finisher cycleAt: key request: request player: actor time: now].
+	feed := [(self finisher cycleDetailsAt: key) first].
+	self assert: self finisher assembly inputCapacity equals: 2.
+	act value: 'host' value: #('activate' 'mill' 'RefineGranite.v2' 0 1 false).
+	now := 1012.
+	product := (self finisher cycleAt: key time: now) first itemIdentifier.
+	self assert: (act value: 'guest' value: #('activate' 'mill' 'PolishGranite.v2' 1 1 false)) isNil.
+	act value: 'host' value: {'intent'. 'mill'. product. 1. 1. false}.
+	act value: 'guest' value: #('activate' 'mill' 'RefineGranite.v2' 0 1 false).
+	act value: 'host' value: #('intent' 'mill' 'architect-starter-granite' 99 5 true).
+	act value: 'host' value: {'intent'. 'mill'. product. 1. 1. true}.
+	self assert: (feed value collect: #fourth) equals: #(5 1).
+	self restart.
+	now := 1030.
+	product := (self finisher cycleAt: key time: now) first itemIdentifier.
+	self assert: (feed value collect: #second) equals: #('GraniteBlock' 'RefinedGraniteBlock').
+	act value: 'guest' value: #('activate' 'mill' 'PolishGranite.v2' 1 1 false).
+	self assert: feed value size equals: 1.
+	spare := feed value first first.
+	now := 3000.
+	self assert: (self finisher cycleAt: key time: now) first itemIdentifier equals: product.
+	self assert: (self finisher cycleDetailsAt: key) second size equals: 1.
+	act value: 'host' value: {'intent'. 'mill'. spare. 5. 2. false}.
+	self assert: feed value first fourth equals: 3.
+	self assert: (self finisher cycleAt: key time: now) second equals: 'ready'.
+	self assert: (act value: 'guest' value: {'intent'. 'mill'. product. 1. 1. false}) second equals: 'running'.
+	self assert: (act value: 'host' value: {'intent'. 'mill'. product. 1. 1. false}) isNil.
+	self restart.
+	self assert: (self finisher cycleAt: key time: 4000) first definitionIdentifier equals: 'PolishedGraniteBlock'.
+	self assert: feed value first first equals: spare.
+	self assert: feed value first fourth equals: 3
+]
+
+{ #category : 'tests' }
 TGFactoriesTest >> testIntegratedAndPreassembledMachines [
 	self assert: TGFactoriesCatalog workbenchAssembly isOperational.
 	self assert: (TGFactoriesCatalog assemblyFor: 'Finisher') isOperational.
@@ -183,6 +223,20 @@ TGFactoriesTest >> testIntegratedAndPreassembledMachines [
 	self assert: (TGFactoriesCatalog assemblyFor: 'Missing') isNil.
 	self deny: (CCraftingAssembly parts: #((bench (processor handling control) (0 0 0)))
 		cables: #() requiresPower: true) isOperational
+]
+
+{ #category : 'tests' }
+TGFactoriesTest >> testLegacyIdleStockMigration [
+	| key store stock |
+	key := #('host' 'world' 'mill').
+	store := service instVarNamed: 'readStore'.
+	stock := CIInventoryBuildingStackSummary stack: 'original' definition: 'GraniteBlock' name: 'Granite' count: 10.
+	store saveAfter: [store deviceState at: key put: {stock}].
+	2 timesRepeat: [
+		self restart.
+		self assert: (self finisher cycleAt: key time: 1000) second equals: 'loaded'.
+		self assert: (self finisher cycleDetailsAt: key) first equals: #(('original' 'GraniteBlock' 'Granite' 10 'Input')).
+		self assert: ((service instVarNamed: 'readStore') chestRowsAt: key) isEmpty ]
 ]
 
 { #category : 'tests' }
