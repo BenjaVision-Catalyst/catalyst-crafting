@@ -1,0 +1,211 @@
+Class {
+	#name : 'TGFactoriesTest',
+	#superclass : 'CIStorageGatewayTest',
+	#category : 'ThatGame-Factories-Tests',
+	#package : 'ThatGame-Factories-Tests'
+}
+
+{ #category : 'manufacturing' }
+TGFactoriesTest >> checkFinisherBatch: quantity usage: totals [
+	| bin store act source count time |
+	service starterBuildingStockForVerifiedUser: 'host'.
+	bin := #('host' 'world' 'mill').
+	store := service instVarNamed: 'readStore'.
+	time := 1000.
+	act := [:verb :id :expected :amount :deposit |
+		self finisher cycleAt: bin request: {verb. 'mill'. id. expected. amount. deposit} player: 'host' time: time ].
+	source := 'architect-starter-granite'.
+	count := 100.
+	self assert: (act valueWithArguments: {'intent'. source. count. 5. true}) isNil.
+	#('RefinedGraniteBlock' 'PolishedGraniteBlock') do: [:product |
+		| loaded id running ready |
+		loaded := act valueWithArguments: {'intent'. source. count. quantity. true}.
+		self assert: loaded first count equals: quantity.
+		id := loaded first itemIdentifier.
+		self assert: (act valueWithArguments: {'activate'. id. quantity. 1. false}) isNil.
+		running := act valueWithArguments: {'activate'. id. quantity. quantity. false}.
+		self assert: running fourth equals: 12 * quantity.
+		self restart.
+		store := service instVarNamed: 'readStore'.
+		time := time + running fourth.
+		self assert: (self finisher cycleAt: bin time: time - 1) second equals: 'running'.
+		ready := self finisher cycleAt: bin time: time.
+		self assert: ready first definitionIdentifier equals: product.
+		self assert: ready first count equals: quantity.
+		source := ready first itemIdentifier.
+		count := quantity.
+		self restart.
+		store := service instVarNamed: 'readStore'.
+		self assert: (self finisher cycleAt: bin time: time) first itemIdentifier equals: source.
+		self assert: (act valueWithArguments: {'intent'. source. count. 1. false}) isNil.
+		self assert: (act valueWithArguments: {'intent'. source. count. quantity. false}) isEmpty ].
+	self assert: ((store instVarNamed: 'storageByOwner') at: (bin copyWith: #finisherUsage)) equals: totals
+]
+
+{ #category : 'accessing' }
+TGFactoriesTest >> finisher [
+	^ TGFactoriesCatalog device: 'Finisher' in: (service instVarNamed: 'readStore')
+]
+
+{ #category : 'manufacturing' }
+TGFactoriesTest >> testFinisherBulk [
+	self checkFinisherBatch: 10 usage: #(2100 865 193)
+]
+
+{ #category : 'manufacturing' }
+TGFactoriesTest >> testFinisherMass [
+	self checkFinisherBatch: 100 usage: #(20100 8320 1860)
+]
+
+{ #category : 'manufacturing' }
+TGFactoriesTest >> testFinisherQueueCapacity [
+	| store bin start |
+	service starterBuildingStockForVerifiedUser: 'host'.
+	bin := #('host' 'world' 'mill').
+	store := service instVarNamed: 'readStore'.
+	start := [self finisher cycleAt: bin request: #('activate' 'mill' 'RefineGranite.v2' 0 1 false) player: 'host' time: 1000].
+	self assert: (self finisher cycleQueueCapacityAt: bin) equals: 8.
+	9 timesRepeat: [self assert: start value notNil].
+	self assert: start value isNil.
+	self assert: (STONJSON fromString: (self finisher cycleReplyFor: (self finisher cycleAt: bin time: 1001) at: bin) first utf8Decoded) first last second size equals: 8.
+	self assert: (self finisher raiseCycleQueueBonusAt: bin to: 1).
+	self deny: (self finisher raiseCycleQueueBonusAt: bin to: 1).
+	self restart.
+	store := service instVarNamed: 'readStore'.
+	self assert: (self finisher cycleDetailsAt: bin) third equals: 9.
+	self assert: (self finisher cycleQueueCapacityAt: #('host' 'world' 'other')) equals: 8.
+	self assert: start value notNil.
+	self assert: start value isNil.
+	self assert: (self finisher cycleDetailsAt: bin) second size equals: 9.
+	self assert: ((store allRowsForOwner: 'host') detect: [:i| i itemIdentifier = 'architect-starter-granite']) count equals: 90
+]
+
+{ #category : 'manufacturing' }
+TGFactoriesTest >> testFinisherStockAndOrders [
+	| bin store command first queue id |
+	service starterBuildingStockForVerifiedUser: 'host'.
+	bin := #('host' 'world' 'mill').
+	store := service instVarNamed: 'readStore'.
+	command := [:verb :item :expected :quantity :deposit |
+		self finisher cycleAt: bin request: {verb. 'mill'. item. expected. quantity. deposit} player: 'host' time: 1000 ].
+	command valueWithArguments: {'intent'. 'architect-starter-granite'. 100. 1. true}.
+	self assert: (command valueWithArguments: {'activate'. 'RefineGranite.v2'. 0. 10. false}) isNil.
+	first := command valueWithArguments: {'activate'. 'RefineGranite.v2'. 1. 10. false}.
+	self assert: first first count equals: 10.
+	self assert: (command valueWithArguments: {'activate'. 'RefineGranite.v2'. 0. 100. false}) isNil.
+	command valueWithArguments: {'activate'. 'RefineGranite.v2'. 0. 1. false}.
+	command valueWithArguments: {'activate'. 'RefineGranite.v2'. 0. 10. false}.
+	queue := (self finisher cycleDetailsAt: bin) second.
+	self assert: queue size equals: 2.
+	command valueWithArguments: {'activate'. 'first:' , queue last first. 0. 1. false}.
+	self restart.
+	store := service instVarNamed: 'readStore'.
+	self assert: ((store allRowsForOwner: 'host') detect: [:i| i itemIdentifier = 'architect-starter-granite']) count equals: 79.
+	id := (self finisher cycleAt: bin time: 1200) first itemIdentifier.
+	first := self finisher cycleAt: bin request: {'intent'. 'mill'. id. 10. 10. false} player: 'host' time: 1200.
+	self assert: first second equals: 'running'.
+	self assert: first first itemIdentifier equals: queue last first.
+	self assert: (self finisher cycleDetailsAt: bin) second size equals: 1
+]
+
+{ #category : 'manufacturing' }
+TGFactoriesTest >> testFinisherTwoPasses [
+	| lease open root action page id bin first clock |
+	open := [ (STONJSON fromString: (self send: 118 fields: #('world') as: 'host') first utf8Decoded) third ].
+	lease := open value.
+	root := '{"format":7,"devices":{"mill":{"definition":"Finisher","owner":"host","capacity":1,"globalAccess":1,"grants":{}}}}'.
+	self assert: (self send: 119 fields: {'world'.lease.0.'12345678123456781234567812345678'.root} as: 'host') second equals: 0.
+	service starterBuildingStockForVerifiedUser: 'host'.
+	action := [:actor :verb :item :count :deposit |
+		| ticket |
+		ticket := self send: 123 fields: {verb.'mill'.item.count.1.deposit} as: actor.
+		self assert: ticket second equals: 0.
+		(self send: 123 fields: {(verb = 'activate' ifTrue: ['start'] ifFalse: ['move']).'world'.lease.'mill'.actor.ticket first utf8Decoded} as: 'host') second ].
+	page := [STONJSON fromString: (self send: 123 fields: {'list'.'world'.lease.'mill'} as: 'host') first utf8Decoded].
+	bin := #('host' 'world' 'mill').
+	clock := [self finisher cycleAt: bin time: DateAndTime now asSeconds + 60].
+	self assert: (action valueWithArguments: {'host'. 'intent'. 'architect-starter-sandstone'. 1000. true}) equals: 409.
+	self assert: (action valueWithArguments: {'host'. 'intent'. 'architect-starter-granite'. 100. true}) equals: 0.
+	self assert: page value first sixth equals: 'loaded'.
+	id := page value first first.
+	self assert: (action valueWithArguments: {'guest'. 'activate'. id. 1. false}) equals: 403.
+	self assert: (action valueWithArguments: {'host'. 'activate'. id. 1. false}) equals: 0.
+	self assert: (action valueWithArguments: {'host'. 'activate'. id. 1. false}) equals: 409.
+	self assert: (action valueWithArguments: {'host'. 'intent'. id. 1. false}) equals: 409.
+	self restart.
+	lease := open value.
+	first := clock value first.
+	self assert: first definitionIdentifier equals: 'RefinedGraniteBlock'.
+	self assert: page value first first equals: first itemIdentifier.
+	self assert: (action valueWithArguments: {'host'. 'activate'. first itemIdentifier. 1. false}) equals: 409.
+	self assert: (action valueWithArguments: {'host'. 'intent'. first itemIdentifier. 1. false}) equals: 0.
+	self assert: page value isEmpty.
+	self assert: (action valueWithArguments: {'host'. 'intent'. first itemIdentifier. 1. true}) equals: 0.
+	id := page value first first.
+	self assert: (action valueWithArguments: {'host'. 'activate'. id. 1. false}) equals: 0.
+	self assert: clock value first definitionIdentifier equals: 'PolishedGraniteBlock'.
+	self restart.
+	lease := open value.
+	id := page value first first.
+	self assert: (action valueWithArguments: {'host'. 'intent'. id. 1. false}) equals: 0.
+	self assert: (action valueWithArguments: {'host'. 'intent'. id. 1. true}) equals: 409
+]
+
+{ #category : 'manufacturing' }
+TGFactoriesTest >> testManufacturingDefinitions [
+	| machine recipe levels |
+	machine := STONJSON fromString: (self send: 123 fields: #('machineDefinition' 'Finisher') as: 'guest') first utf8Decoded.
+	self assert: (machine at: 'queueCapacity') equals: 8.
+	self assert: (machine at: 'operations') equals: #('Refine' 'Polish').
+	self assert: (machine at: 'recipes') size equals: 2.
+	recipe := TGFactoriesCatalog offer: 'RefineGranite.v2' on: machine.
+	levels := recipe at: 'levels'.
+	self assert: (levels collect: [:each | each at: 'seconds']) equals: #(12 120 1200).
+	self assert: (TGFactoriesCatalog offer: 'RefineGranite.v1' on: machine) isNil.
+	self assert: (self send: 123 fields: #('machineDefinition' 'Unknown') as: 'host') second equals: 400.
+	self should: [TGFactoriesCatalog machine: 'Test' label: 'Test' operations: #('Polish') queue: 1 recipes: {recipe}] raise: AssertionFailure.
+	levels second at: 'output' put: 3.
+	self should: [TGFactoriesCatalog validateRecipe: recipe] raise: AssertionFailure
+]
+
+{ #category : 'manufacturing' }
+TGFactoriesTest >> testManufacturingInputRatios [
+	"An isolated fixture, not a playable recipe."
+	| recipe level inventory storage |
+	recipe := TGFactoriesCatalog refineGranite.
+	level := TGFactoriesCatalog level: 'Bulk' output: 10 seconds: 60 energy: 70 wear: 5 abrasive: 0
+		inputs: #(('Mix' 'Graded mix' 90) ('Binder' 'Binder' 2)).
+	(recipe at: 'levels') at: 2 put: level.
+	TGFactoriesCatalog validateRecipe: recipe.
+	storage := Dictionary newFromPairs: #('Mix' 40 'Binder' 1).
+	inventory := Dictionary newFromPairs: #('Mix' 52).
+	self assert: (TGFactoriesCatalog allocationFor: level storage: storage inventory: inventory) isNil.
+	inventory at: 'Binder' put: 1.
+	self assert: (TGFactoriesCatalog allocationFor: level storage: storage inventory: inventory)
+		equals: #(('Mix' 40 50) ('Binder' 1 1)).
+	(level at: 'inputs') second at: 'id' put: 'Mix'.
+	self should: [TGFactoriesCatalog validateRecipe: recipe] raise: AssertionFailure
+]
+
+{ #category : 'manufacturing' }
+TGFactoriesTest >> testRecipeProficiency [
+	| progress store bin start result |
+	progress := [:user | STONJSON fromString: (self send: 123 fields: #('recipeProgress') as: user) first utf8Decoded].
+	service starterBuildingStockForVerifiedUser: 'guest'.
+	store := service instVarNamed: 'readStore'.
+	bin := #('host' 'world' 'mill').
+	start := [:n | self finisher cycleAt: bin request: {'activate'. 'mill'. 'RefineGranite.v2'. 0. n. false} player: 'guest' time: 1000].
+	start value: 1.
+	start value: 10.
+	self assert: (progress value: 'guest') first equals: #('RefineGranite' 0 10 false).
+	result := self finisher cycleAt: bin time: 1012.
+	self assert: (progress value: 'guest') first equals: #('RefineGranite' 1 10 false).
+	self finisher cycleAt: bin request: {'intent'. 'mill'. result first itemIdentifier. 1. 1. false} player: 'host' time: 1012.
+	self restart.
+	store := service instVarNamed: 'readStore'.
+	2 timesRepeat: [self finisher cycleAt: bin time: 1132].
+	self restart.
+	self assert: (progress value: 'guest') first equals: #('RefineGranite' 11 10 true).
+	self assert: (progress value: 'guest') second equals: #('PolishGranite' 0 10 false).
+	self assert: (progress value: 'host') first equals: #('RefineGranite' 0 10 false)
+]
