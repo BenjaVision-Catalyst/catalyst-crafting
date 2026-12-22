@@ -1,8 +1,8 @@
 Class {
 	#name : 'TGFactoriesTest',
 	#superclass : 'CIStorageGatewayTest',
-	#category : 'ThatGame-Factories-Tests',
-	#package : 'ThatGame-Factories-Tests'
+	#category : 'BVC-Factories-Tests-Core',
+	#package : 'BVC-Factories-Tests-Core'
 }
 
 { #category : 'manufacturing' }

@@ -15,10 +15,10 @@ BaselineOfThatGameFactories >> baseline: spec [
 		spec baseline: 'CatalystInventory' with: [
 			spec repository: 'github://BenjaVision-Catalyst/catalyst-inventory:main/src'.
 			spec loads: #('ConnectTests') ].
-		spec package: 'ThatGame-Factories' with: [spec requires: #('CatalystCrafting')].
-		spec package: 'ThatGame-Factories-Tests' with: [
-			spec requires: #('ThatGame-Factories' 'CatalystInventory') ].
-		spec group: 'Runtime' with: #('ThatGame-Factories').
-		spec group: 'Development' with: #('Runtime' 'ThatGame-Factories-Tests').
+		spec package: 'BVC-Factories-Core' with: [spec requires: #('CatalystCrafting')].
+		spec package: 'BVC-Factories-Tests-Core' with: [
+			spec requires: #('BVC-Factories-Core' 'CatalystInventory') ].
+		spec group: 'Runtime' with: #('BVC-Factories-Core').
+		spec group: 'Development' with: #('Runtime' 'BVC-Factories-Tests-Core').
 		spec group: 'default' with: #('Runtime') ]
 ]

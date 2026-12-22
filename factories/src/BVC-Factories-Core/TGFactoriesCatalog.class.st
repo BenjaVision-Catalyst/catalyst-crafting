@@ -1,8 +1,8 @@
 Class {
 	#name : 'TGFactoriesCatalog',
 	#superclass : 'CCraftingCatalog',
-	#category : 'ThatGame-Factories',
-	#package : 'ThatGame-Factories'
+	#category : 'BVC-Factories-Core',
+	#package : 'BVC-Factories-Core'
 }
 
 { #category : 'initialization' }
