@@ -260,7 +260,7 @@ TGFactoriesTest >> testManufacturingDefinitions [
 	machine := STONJSON fromString: (self send: 123 fields: #('machineDefinition' 'Finisher') as: 'guest') first utf8Decoded.
 	self assert: (machine at: 'queueCapacity') equals: 8.
 	self assert: (machine at: 'operations') equals: #('Refine' 'Polish').
-	self assert: (machine at: 'recipes') size equals: 2.
+	self assert: (machine at: 'recipes') size equals: 4.
 	recipe := TGFactoriesCatalog offer: 'RefineGranite.v2' on: machine.
 	levels := recipe at: 'levels'.
 	self assert: (levels collect: [:each | each at: 'seconds']) equals: #(12 120 1200).
@@ -288,6 +288,50 @@ TGFactoriesTest >> testManufacturingInputRatios [
 		equals: #(('Mix' 40 50) ('Binder' 1 1)).
 	(level at: 'inputs') second at: 'id' put: 'Mix'.
 	self should: [TGFactoriesCatalog validateRecipe: recipe] raise: AssertionFailure
+]
+
+{ #category : 'manufacturing' }
+TGFactoriesTest >> testMarbleTwoPasses [
+	| lease open root action page id bin first clock |
+	open := [ (STONJSON fromString: (self send: 118 fields: #('world') as: 'host') first utf8Decoded) third ].
+	lease := open value.
+	root := '{"format":7,"devices":{"mill":{"definition":"Finisher","owner":"host","capacity":1,"globalAccess":1,"grants":{}}}}'.
+	self assert: (self send: 119 fields: {'world'.lease.0.'12345678123456781234567812345678'.root} as: 'host') second equals: 0.
+	service starterBuildingStockForVerifiedUser: 'host'.
+ (service instVarNamed: 'readStore') replaceRows: (service starterBuildingStacks , { CIInventoryBuildingStackSummary stack: 'test-marble' definition: 'MarbleBlock' name: 'Marble Block' count: 100 }) forOwner: 'host'.
+	action := [:actor :verb :item :count :deposit |
+		| ticket |
+		ticket := self send: 123 fields: {verb.'mill'.item.count.1.deposit} as: actor.
+		self assert: ticket second equals: 0.
+		(self send: 123 fields: {(verb = 'activate' ifTrue: ['start'] ifFalse: ['move']).'world'.lease.'mill'.actor.ticket first utf8Decoded} as: 'host') second ].
+	page := [STONJSON fromString: (self send: 123 fields: {'list'.'world'.lease.'mill'} as: 'host') first utf8Decoded].
+	bin := #('host' 'world' 'mill').
+	clock := [self finisher cycleAt: bin time: DateAndTime now asSeconds + 60].
+	self assert: (action valueWithArguments: {'host'. 'intent'. 'architect-starter-sandstone'. 1000. true}) equals: 409.
+	self assert: (action valueWithArguments: {'host'. 'intent'. 'test-marble'. 100. true}) equals: 0.
+	self assert: page value first sixth equals: 'loaded'.
+	id := page value first first.
+	self assert: (action valueWithArguments: {'guest'. 'activate'. id. 1. false}) equals: 403.
+	self assert: (action valueWithArguments: {'host'. 'activate'. id. 1. false}) equals: 0.
+	self assert: (action valueWithArguments: {'host'. 'activate'. id. 1. false}) equals: 409.
+	self assert: (action valueWithArguments: {'host'. 'intent'. id. 1. false}) equals: 409.
+	self restart.
+	lease := open value.
+	first := clock value first.
+	self assert: first definitionIdentifier equals: 'RefinedMarbleBlock'.
+	self assert: page value first first equals: first itemIdentifier.
+	self assert: (action valueWithArguments: {'host'. 'activate'. first itemIdentifier. 1. false}) equals: 409.
+	self assert: (action valueWithArguments: {'host'. 'intent'. first itemIdentifier. 1. false}) equals: 0.
+	self assert: page value isEmpty.
+	self assert: (action valueWithArguments: {'host'. 'intent'. first itemIdentifier. 1. true}) equals: 0.
+	id := page value first first.
+	self assert: (action valueWithArguments: {'host'. 'activate'. id. 1. false}) equals: 0.
+	self assert: clock value first definitionIdentifier equals: 'PolishedMarbleBlock'.
+	self restart.
+	lease := open value.
+	id := page value first first.
+	self assert: (action valueWithArguments: {'host'. 'intent'. id. 1. false}) equals: 0.
+	self assert: (action valueWithArguments: {'host'. 'intent'. id. 1. true}) equals: 409
 ]
 
 { #category : 'tests' }
