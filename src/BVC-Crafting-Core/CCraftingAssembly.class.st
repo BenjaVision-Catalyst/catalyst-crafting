@@ -18,7 +18,7 @@ CCraftingAssembly class >> parts: partRows cables: connections requiresPower: po
 
 { #category : 'initialization' }
 CCraftingAssembly >> initializeParts: partRows cables: connections requiresPower: powered [
-	parts := OrderedDictionary new.
+	parts := Dictionary new.
 	partRows do: [:row |
 		self assert: (row size = 3 or: [row size = 4 and: [
 			(row second includes: #handling) and: [row fourth isInteger and: [row fourth > 0]]]]).
@@ -82,7 +82,7 @@ CCraftingAssembly >> touches: aPart processor: processor [
 	aPart = processor ifTrue: [ ^ true ].
 	from := (parts at: aPart) second.
 	to := (parts at: processor) second.
-	^ ((1 to: 3) sum: [:axis | ((from at: axis) - (to at: axis)) abs]) = 1
+	^ ((1 to: 3) inject: 0 into: [:total :axis | total + ((from at: axis) - (to at: axis)) abs]) = 1
 ]
 
 { #category : 'assembly' }

@@ -41,27 +41,27 @@ CCraftingCatalog class >> device: id in: store [
 ]
 
 { #category : 'definitions' }
-CCraftingCatalog class >> level: name output: count seconds: duration energy: energy wear: wear abrasive: abrasive inputs: rows [
+CCraftingCatalog class >> level: levelName output: count seconds: duration energy: energy wear: wear abrasive: abrasive inputs: rows [
 	"Inputs are whole units of a named material. Repeated IDs would double count stock."
 	| inputs |
 	inputs := rows collect: [:row |
 		Dictionary newFromPairs: {'id'. row first. 'label'. row second. 'count'. row third}].
-	^ Dictionary newFromPairs: {'name'. name. 'output'. count. 'seconds'. duration.
+	^ Dictionary newFromPairs: {'name'. levelName. 'output'. count. 'seconds'. duration.
 		'energy'. energy. 'wear'. wear. 'abrasive'. abrasive. 'inputs'. inputs}
 ]
 
 { #category : 'definitions' }
-CCraftingCatalog class >> machine: id label: name operations: capabilities queue: slots recipes: recipes [
+CCraftingCatalog class >> machine: id label: machineName operations: capabilities queue: slots recipes: recipes [
 	| seen |
 	seen := Set new.
-	self assert: (id notEmpty and: [name notEmpty and: [slots isInteger and: [slots > 0]]]).
+	self assert: (id notEmpty and: [machineName notEmpty and: [slots isInteger and: [slots > 0]]]).
 	self assert: recipes notEmpty.
 	recipes do: [:recipe |
 		self assert: (capabilities includes: (recipe at: 'operation')).
 		self assert: (seen includes: (recipe at: 'id')) not.
 		seen add: (recipe at: 'id').
 		self validateRecipe: recipe ].
-	^ Dictionary newFromPairs: {'schema'. 1. 'id'. id. 'label'. name. 'operations'. capabilities.
+	^ Dictionary newFromPairs: {'schema'. 1. 'id'. id. 'label'. machineName. 'operations'. capabilities.
 		'queueCapacity'. slots. 'recipes'. recipes}
 ]
 
@@ -92,21 +92,23 @@ CCraftingCatalog class >> query: fields user: owner store: store [
 ]
 
 { #category : 'definitions' }
-CCraftingCatalog class >> recipe: id revision: revision operation: operation effect: effect product: product label: name levels: levels [
+CCraftingCatalog class >> recipe: id revision: revision operation: operation effect: effect product: product label: productName levels: levels [
 	^ Dictionary newFromPairs: {'id'. id. 'offer'. id , '.v' , revision asString.
-		'operation'. operation. 'effect'. effect. 'product'. product. 'label'. name.
+		'operation'. operation. 'effect'. effect. 'product'. product. 'label'. productName.
 		'proficiency'. 10. 'levels'. levels}
 ]
 
 { #category : 'definitions' }
 CCraftingCatalog class >> recipes [
 	"Each progression identity appears once, even when more than one machine supports it."
-	| byId |
-	byId := OrderedDictionary new.
+	| byId ordered |
+	byId := Dictionary new.
+	ordered := OrderedCollection new.
 	self machines do: [:machine |
 		(machine at: 'recipes') do: [:recipe |
-			byId at: (recipe at: 'id') ifPresent: [:other | self assert: other = recipe] ifAbsentPut: [recipe]]].
-	^ byId values asArray
+			byId at: (recipe at: 'id') ifPresent: [:other | self assert: other = recipe]
+				ifAbsent: [byId at: (recipe at: 'id') put: recipe. ordered add: recipe]]].
+	^ ordered asArray
 ]
 
 { #category : 'definitions' }

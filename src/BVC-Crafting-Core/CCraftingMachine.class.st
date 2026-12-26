@@ -68,7 +68,8 @@ CCraftingMachine >> buildingTotalsIn: rows [
 	totals := Dictionary new.
 	rows do: [:row |
 		(row isKindOf: CIInventoryBuildingStackSummary) ifTrue: [
-			totals at: row definitionIdentifier update: [:count | count + row count] initial: [row count]]].
+			totals at: row definitionIdentifier put:
+				(totals at: row definitionIdentifier ifAbsent: [0]) + row count]].
 	^ totals
 ]
 
@@ -140,7 +141,7 @@ CCraftingMachine >> cycleAt: key time: now [
 		store deviceState at: key put: {output}.
 		(job size >= 7 and: [job seventh notNil]) ifTrue: [
 			self creditRecipe: job third outputs: level second to: job seventh ].
-		store deviceState at: usageKey put: (usage with: (level copyFrom: 5 to: 7) collect: [:total :cost | total + cost]).
+		store deviceState at: usageKey put: ((1 to: 3) collect: [:index | (usage at: index) + (level at: index + 4)]).
 		store deviceState at: jobKey put: {output itemIdentifier. 0. job third. job fourth. job fifth. level} ].
 	^ {output. 'ready'. job third. 0. level}
 ]
@@ -176,7 +177,7 @@ CCraftingMachine >> cycleOrderAt: key request: request player: player state: sta
 	feed := store chestRowsAt: (key copyWith: #feed).
 	pack := store allRowsForOwner: player.
 	bill := catalog allocationFor: level storage: (self buildingTotalsIn: feed) inventory: (self buildingTotalsIn: pack).
-	(bill isNil or: [(bill sum: #second) ~= request fourth]) ifTrue: [ ^ nil ].
+	(bill isNil or: [(bill inject: 0 into: [:sum :entry | sum + entry second]) ~= request fourth]) ifTrue: [ ^ nil ].
 	pack := self buildingRows: pack reserving: bill column: 3.
 	feed := (self buildingRows: feed reserving: bill column: 2) reject: [:row | row count = 0].
 	input := (level at: 'inputs') first.
